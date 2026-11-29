@@ -223,8 +223,16 @@ export default function InterviewRoom() {
   const [running, setRunning] = useState(false);
   const [streaming, setStreaming] = useState(false);
   const [phase, setPhase] = useState<Phase>(resumed ? "live" : "loading");
+  /** A question that is ready but not yet started: waiting on "Ready to start?". */
+  const [pendingStart, setPendingStart] = useState<{
+    question: Question;
+    verdict: VetVerdict | undefined;
+    config: InterviewConfig;
+  } | null>(null);
   const [assessment, setAssessment] = useState<Assessment | null>(null);
   const [note, setNote] = useState("Setting up…");
+  /** Why the question being offered is not the one asked for, if it is not. */
+  const [startNote, setStartNote] = useState<string | null>(null);
   const [fatal, setFatal] = useState<string | null>(null);
   const [buildFailure, setBuildFailure] = useState<string | null>(null);
   /** Something the build fixed rather than failed on, worth saying out loud. */
@@ -356,8 +364,12 @@ export default function InterviewRoom() {
   );
 
   // ---- bootstrap -----------------------------------------------------------
-  /** Opens the interview once a question is in hand, wherever it came from. */
-  const openInterview = useCallback(
+  /**
+   * Starts the interview proper: the clock, the editor and the interviewer's
+   * opening turn. Only ever called from the "Ready to start?" gate, so nothing
+   * is charged to the candidate until they say yes.
+   */
+  const beginInterview = useCallback(
     (q: Question, v: VetVerdict | undefined, cfg: InterviewConfig) => {
       noteBreadcrumb(`question ready: ${q.title}`);
       codeRef.current = q.starter[cfg.language];
@@ -374,6 +386,26 @@ export default function InterviewRoom() {
   );
 
   /**
+   * Called once a question is in hand, wherever it came from. It does not
+   * start anything: a build can finish while the candidate is looking away,
+   * and the clock and the interviewer should wait until they confirm.
+   */
+  const openInterview = useCallback(
+    (q: Question, v: VetVerdict | undefined, cfg: InterviewConfig) => {
+      noteBreadcrumb(`question ready, awaiting confirmation: ${q.title}`);
+      setPendingStart({ question: q, verdict: v, config: cfg });
+    },
+    [],
+  );
+
+  const confirmStart = useCallback(() => {
+    const pending = pendingStart;
+    if (!pending) return;
+    setPendingStart(null);
+    beginInterview(pending.question, pending.verdict, pending.config);
+  }, [pendingStart, beginInterview]);
+
+  /**
    * Acquires the question. Generation is handed to a background job so leaving
    * this screen does not throw the work away; the effect below adopts whatever
    * the job produces, whether or not anyone was watching when it finished.
@@ -384,6 +416,7 @@ export default function InterviewRoom() {
     (cfg: InterviewConfig, forceBank: boolean) => {
       setBuildFailure(null);
       setBuildNotice(null);
+      setStartNote(null);
       setPhase("loading");
 
       if (!forceBank && cfg.source === "saved") {
@@ -395,7 +428,9 @@ export default function InterviewRoom() {
         }
         // Deleted from the library since the config was written. Say so rather
         // than silently handing over a different question.
-        setNote("That saved question is no longer in your library. Falling back to the bank.");
+        const fellBack = "That saved question is no longer in your library. Falling back to the bank.";
+        setNote(fellBack);
+        setStartNote(fellBack);
       } else if (!forceBank && (cfg.source === "generated" || cfg.source === "described")) {
         setNote(
           cfg.source === "described"
@@ -472,6 +507,7 @@ export default function InterviewRoom() {
           return;
         }
         setNote(`${reason} Falling back to the bank.`);
+        setStartNote(`${reason} Falling back to the bank.`);
         openInterview(fallback, undefined, cfg);
       }
     };
@@ -917,6 +953,48 @@ export default function InterviewRoom() {
             className="rounded-lg px-4 py-2 text-sm text-[var(--muted)] hover:text-[var(--text)]"
           >
             Edit my description
+          </button>
+        </div>
+      </Centered>
+    );
+  }
+
+  if (pendingStart && phase === "loading") {
+    const pq = pendingStart.question;
+    const pcfg = pendingStart.config;
+    return (
+      <Centered>
+        <h1 className="text-lg font-medium">Ready to start?</h1>
+        <p className="mt-2 text-sm font-medium">{pq.title}</p>
+        <p className="mt-1 text-xs text-[var(--muted)]">
+          {JOB_LEVELS[pcfg.jobLevel].label.split(" (")[0]} · {pcfg.difficulty} · {pcfg.durationMin} min
+        </p>
+        {(startNote || buildNotice) && (
+          <p className="mt-4 max-w-md text-sm leading-relaxed text-[var(--muted)]">
+            {startNote ?? buildNotice}
+          </p>
+        )}
+        <p className="mt-4 max-w-md text-sm leading-relaxed text-[var(--muted)]">
+          Your question is ready. The clock starts and the interviewer joins as soon as you say yes.
+        </p>
+        <div className="mt-6 flex flex-wrap items-center justify-center gap-2">
+          <button
+            autoFocus
+            onClick={confirmStart}
+            className="rounded-lg bg-[var(--accent)] px-4 py-2 text-sm font-medium text-[var(--on-accent)] hover:brightness-110"
+          >
+            Yes, start the interview
+          </button>
+          <button
+            onClick={() => router.replace("/")}
+            className="rounded-lg px-4 py-2 text-sm text-[var(--muted)] hover:text-[var(--text)]"
+            title={
+              pcfg.source === "generated" || pcfg.source === "described"
+                ? "This question is already in your library, so you can start it later."
+                : "Back to setup. Nothing has started yet."
+            }
+          >
+            Not now
           </button>
         </div>
       </Centered>
