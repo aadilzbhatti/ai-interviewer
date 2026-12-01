@@ -341,12 +341,12 @@ Hard requirements:
 - The harness judges a result in exactly one of these ways: "exact", "sorted", "set", "approx", or "validator". Do not invent another.
 - If your problem admits MORE THAN ONE correct answer — a topological order, any valid path, an arbitrary grouping — you must take one of these two routes, and never neither:
   (a) CONSTRAIN it so exactly one answer is correct, stating the tie-break in the prompt ("when several jobs are ready, take the alphabetically smallest").
-  (b) Set "comparison": "validator" and supply a "validator" object with "python" and "javascript" code defining check(args, output) that returns true when output is a correct answer for those args. Set every test's "expected" to null. The check must verify the answer properly — for an execution order: that it contains every job exactly once and that every dependency appears before its dependent. A validator that only checks the length, or returns true unconditionally, is worse than no question at all.
+  (b) Set "comparison": "validator" and supply a "validator" object with "python" and "javascript" code defining check(args, output) that returns true when output is a correct answer for those args. Set every test's "expectedJson" to "null". The check must verify the answer properly — for an execution order: that it contains every job exactly once and that every dependency appears before its dependent. A validator that only checks the length, or returns true unconditionally, is worse than no question at all.
   Under route (b) there is no expected value pinning the answer down, so the TESTS must do that work instead: include inputs where the obvious lazy answers are WRONG. If every acyclic input you provide happens to already be in a correct order, a candidate who writes "return the input unchanged" passes most of your tests without implementing anything. Deliberately scramble the input order so the trivial answer fails, and say in the prompt that the input order carries no meaning.
   Take route (b) when the candidate explicitly asked for "any valid answer" — changing their problem to have one answer is not staying faithful to it. Take route (a) otherwise, since a single expected value is easier to read.
 - A question with several right answers whose tests accept only one fails a candidate who was right, which is the worst thing this generator can produce.
 - Before you finish, walk your reference solution through each test case by hand and confirm the expected value. A wrong expected value is worse than a boring question.
-- \`args\` is always an array of positional arguments, even for a single argument.
+- Each test's \`argsJson\` is a STRING holding the JSON array of positional arguments, even for a single argument (e.g. \`"[[1, 2, 3], 5]"\`), and \`expectedJson\` is a STRING holding the expected return value as JSON (e.g. \`"[0, 2]"\`, \`"true"\`, or \`"null"\` under validator comparison). They are strings because the reply format cannot carry arbitrary JSON values directly.
 - Starter code is a signature plus a docstring/comment and a \`pass\`/empty body. It must NOT contain the solution.
 - The hint ladder must have 4 entries going from a clarifying question to naming the technique.
 ${originality}
@@ -363,7 +363,7 @@ Return ONLY a JSON object, no prose, matching exactly:
   "functionName": "snake_or_camel_name_used_in_both_languages",
   "starter": { "python": "...", "javascript": "..." },
   "reference": { "python": "...", "javascript": "..." },
-  "tests": [{ "name": "...", "args": [...], "expected": ..., "hidden": false }],
+  "tests": [{ "name": "...", "argsJson": "[...]", "expectedJson": "...", "hidden": false }],
   "comparison": "exact" | "sorted" | "set" | "approx" | "validator",
   "validator": { "python": "def check(args, output): ...", "javascript": "function check(args, output) { ... }" },   // ONLY with "validator" comparison; omit otherwise
   "hints": ["...", "...", "...", "..."],

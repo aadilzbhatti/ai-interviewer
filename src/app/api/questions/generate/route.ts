@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { anthropic, MODEL, tryExtractJson } from "@/lib/anthropic";
+import { GENERATED_QUESTION_SCHEMA, decodeGeneratedTests, jsonFormat, vettingSchema } from "@/lib/outputSchemas";
 import { generatorSystemPrompt, vettingSystemPrompt } from "@/lib/prompts";
 import { JOB_LEVELS, HELP_LEVELS, DIFFICULTIES } from "@/lib/policy";
 import { BANK } from "@/lib/questions/index";
@@ -135,7 +136,13 @@ interface Body {
   repair?: { question: Question; failures: string[] };
 }
 
-async function callModel(system: string, user: string, maxTokens: number, phase: string) {
+async function callModel(
+  system: string,
+  user: string,
+  maxTokens: number,
+  phase: string,
+  schema: Record<string, unknown>,
+) {
   const startedAt = Date.now();
   try {
     const reply = await anthropic().messages.create({
@@ -143,6 +150,7 @@ async function callModel(system: string, user: string, maxTokens: number, phase:
       max_tokens: maxTokens,
       system,
       messages: [{ role: "user", content: user }],
+      output_config: { format: jsonFormat(schema) },
     });
     const text = reply.content.map((b) => (b.type === "text" ? b.text : "")).join("");
     await logDebug({
@@ -174,8 +182,7 @@ async function callModel(system: string, user: string, maxTokens: number, phase:
 const TRUNCATION_NOTES = [
   "Your previous reply was CUT OFF before the JSON closed, so none of it could be used.",
   "Return the complete object, and make it smaller so it fits: keep the problem statement under 200 words, use exactly 8 test cases, and keep each reference solution under 30 lines.",
-  "Emit nothing before or after the JSON object.",
-].join("\n");
+  ].join("\n");
 
 function generationRequest(config: InterviewConfig, exclude: string[], notes?: string) {
   const described = config.source === "described";
@@ -276,6 +283,7 @@ async function runGeneration(body: Body, send: Emit): Promise<void> {
         generationRequest(config, exclude, notes),
         GENERATION_MAX_TOKENS,
         phase,
+        GENERATED_QUESTION_SCHEMA,
       );
 
       const extracted = tryExtractJson<unknown>(raw);
@@ -298,7 +306,15 @@ async function runGeneration(body: Body, send: Emit): Promise<void> {
         continue;
       }
 
-      const parsed = GeneratedQuestion.safeParse(extracted.value);
+      const decoded = decodeGeneratedTests(extracted.value);
+      if (decoded.errors.length) {
+        notes = `Some test values were not valid JSON strings: ${decoded.errors.join("; ")}`;
+        lastFailure = "The generated question had test values that were not valid JSON.";
+        await logDebug({ route: "questions/generate", phase: `${phase}:parsed`, error: notes });
+        attempts.push({ issues: [notes], approved: false });
+        continue;
+      }
+      const parsed = GeneratedQuestion.safeParse(decoded.value);
       await logDebug({
         route: "questions/generate",
         phase: `${phase}:parsed`,
@@ -324,6 +340,7 @@ async function runGeneration(body: Body, send: Emit): Promise<void> {
         vettingRequest(config, candidate),
         8000,
         `vet:round${round + 1}`,
+        vettingSchema(config.source === "described"),
       );
       const vetExtracted = tryExtractJson<unknown>(vetRaw);
       const vetParsed = vetExtracted.ok ? Verdict.safeParse(vetExtracted.value) : null;
