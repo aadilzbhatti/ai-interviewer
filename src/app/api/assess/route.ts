@@ -5,6 +5,7 @@ import { JOB_LEVELS, HELP_LEVELS, helpPolicy, timingRecord, isStrictTime } from 
 import { checkChargedHelp, correctionMessage, findUnpromptedCharges, labelMessages, speakerTag } from "@/lib/assistance";
 import { stagesFromText } from "@/lib/gradingProgress";
 import { logDebug } from "@/lib/debugLog";
+import { ASSESSMENT_SCHEMA, jsonFormat } from "@/lib/outputSchemas";
 import { guardStream, ndjsonSender } from "@/lib/streamSafe";
 import type {
   Assessment,
@@ -193,6 +194,7 @@ async function gradeOnce(
       // Streamed, so a large ceiling costs nothing in timeouts. 6000 was sized
       // for the debrief alone; the model's thinking now shares this budget.
       max_tokens: 32000,
+      output_config: { format: jsonFormat(ASSESSMENT_SCHEMA) },
       system,
       messages,
       stream: true,
