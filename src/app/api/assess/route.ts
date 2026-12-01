@@ -190,7 +190,9 @@ async function gradeOnce(
   try {
     const stream = await anthropic().messages.create({
       model: MODEL,
-      max_tokens: 6000,
+      // Streamed, so a large ceiling costs nothing in timeouts. 6000 was sized
+      // for the debrief alone; the model's thinking now shares this budget.
+      max_tokens: 32000,
       system,
       messages,
       stream: true,
@@ -219,7 +221,7 @@ async function gradeOnce(
   const assessment = extracted.ok ? extracted.value : undefined;
   const error = extracted.ok
     ? undefined
-    : extracted.truncated
+    : extracted.truncated || stopReason === "max_tokens"
       ? `The debrief was cut off before it finished (${extracted.error}). Try grading again.`
       : extracted.error;
   await logDebug({

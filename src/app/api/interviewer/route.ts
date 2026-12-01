@@ -84,7 +84,10 @@ export async function POST(req: Request) {
       try {
         const events = await anthropic().messages.create({
           model: MODEL,
-          max_tokens: 900,
+          // Room for the model's thinking as well as the spoken turn, and low
+          // effort so a conversational reply doesn't wait on a long think.
+          max_tokens: 4000,
+          output_config: { effort: "low" },
           system,
           messages,
           stream: true,

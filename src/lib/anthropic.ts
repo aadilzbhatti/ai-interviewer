@@ -13,7 +13,14 @@ export function anthropic(): Anthropic {
   return client;
 }
 
-/** Default model for every agent. Override with ANTHROPIC_MODEL in .env.local. */
+/**
+ * Default model for every agent. Override with ANTHROPIC_MODEL in .env.local.
+ *
+ * Unlike claude-sonnet-4-5, claude-sonnet-5-5 thinks before it answers even
+ * when no `thinking` option is sent, and those thinking tokens count against
+ * `max_tokens`. Budgets sized for the old model's visible reply alone run out
+ * mid-answer, so every call leaves room for the thinking as well.
+ */
 export const MODEL = process.env.ANTHROPIC_MODEL || "claude-sonnet-5-5";
 
 export type JsonExtraction<T> =
