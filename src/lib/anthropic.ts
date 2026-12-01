@@ -13,8 +13,8 @@ export function anthropic(): Anthropic {
   return client;
 }
 
-/** Override with ANTHROPIC_MODEL in .env.local. */
-export const MODEL = process.env.ANTHROPIC_MODEL || "claude-sonnet-4-5-20250929";
+/** Default model for every agent. Override with ANTHROPIC_MODEL in .env.local. */
+export const MODEL = process.env.ANTHROPIC_MODEL || "claude-sonnet-5-5";
 
 export type JsonExtraction<T> =
   | { ok: true; value: T }
