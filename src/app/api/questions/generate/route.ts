@@ -322,7 +322,7 @@ async function runGeneration(body: Body, send: Emit): Promise<void> {
       const { text: vetRaw } = await callModel(
         vettingSystemPrompt(config.source === "described" ? config.seedDescription : ""),
         vettingRequest(config, candidate),
-        2000,
+        8000,
         `vet:round${round + 1}`,
       );
       const vetExtracted = tryExtractJson<unknown>(vetRaw);
